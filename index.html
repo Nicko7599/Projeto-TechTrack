@@ -371,6 +371,13 @@ var corpo = document.getElementById("corpo");
 
 function setorDe(e) { return (e.setor || "Sem setor").trim(); }
 
+// Só o setor de TI tem máquinas disponíveis. Fora dele a máquina está em uso;
+// no TI ela só conta como em uso se estiver com um colaborador.
+function ehTI(setor) {
+  return String(setor || "").trim().toLowerCase() === String(config.setor_ti || "TI").trim().toLowerCase();
+}
+function emUso(e) { return !!e.colaborador || !ehTI(e.setor); }
+
 function definirOpcoes(o) {
   o = o || {};
   opcoes = {
@@ -467,11 +474,11 @@ function desenharAlertas(lista) {
 
 async function desenharDashboard() {
   var total = equipamentos.length;
-  var uso = equipamentos.filter(function (e) { return !!e.colaborador; }).length;
+  var uso = equipamentos.filter(emUso).length;
   document.getElementById("dashboard-metricas").innerHTML = [
     cartaoMetrica("Total de equipamentos", total, "Máquinas cadastradas", "🖥️"),
-    cartaoMetrica("Máquinas em uso", uso, "Alocadas aos colaboradores", "👩‍💻"),
-    cartaoMetrica("Máquinas disponíveis", total - uso, "Prontas para utilização", "📦")
+    cartaoMetrica("Máquinas em uso", uso, "Fora do TI ou com colaborador", "👩‍💻"),
+    cartaoMetrica("Máquinas disponíveis", total - uso, "No TI, prontas para utilização", "📦")
   ].join("");
 
   var r = await api("GET", "/api/dashboard?mes=" + periodo.mes + "&ano=" + periodo.ano);
@@ -513,15 +520,13 @@ function nomesSetores() {
 
 function desenharSetores() {
   var paleta = ["#6b8cff", "#3fd0a5", "#f0a23b", "#b48cf0", "#f06e96", "#42c2dc"];
-  var tipos = ["Notebook", "CPU", "Minidesk"];
   var setores = nomesSetores();
   document.getElementById("setores-grid").innerHTML = setores.length ? setores.map(function (s, i) {
     var lista = equipamentos.filter(function (e) { return setorDe(e) === s; });
-    var resumo = tipos.map(function (t) {
-      var g = lista.filter(function (e) { return (e.tipo_equipamento || "CPU").toLowerCase() === t.toLowerCase(); });
-      var uso = g.filter(function (e) { return !!e.colaborador; }).length;
-      return '<span><b>' + t + '</b> ' + (g.length - uso) + ' disp. · ' + uso + ' uso</span>';
-    }).join("");
+    var uso = lista.filter(emUso).length;
+    var resumo = '<span><b>Em uso</b> ' + uso + '</span>';
+    // Só o TI tem máquinas disponíveis
+    if (ehTI(s)) resumo += '<span><b>Disponíveis</b> ' + (lista.length - uso) + '</span>';
     return '<button class="setor-card" data-setor="' + esc(s) + '" style="--cor:' + paleta[i % paleta.length] + '"><span class="setor-total">' + lista.length + '</span><span class="setor-icone">▦</span><strong>' + esc(s) + '</strong><small>' + lista.length + ' máquina(s) no setor</small><div class="setor-tipos">' + resumo + '</div></button>';
   }).join("") : '<div class="panel"><p class="sub">Ainda não existem setores cadastrados.</p></div>';
 }
@@ -531,7 +536,9 @@ function mostrarSetor(setor) {
   document.getElementById("setores-grid").hidden = true;
   document.getElementById("setor-detalhe").hidden = false;
   document.getElementById("setor-titulo").textContent = setor;
-  document.getElementById("setor-descricao").textContent = equipamentos.filter(function (e) { return setorDe(e) === setor; }).length + " máquina(s) neste setor";
+  var doSetor = equipamentos.filter(function (e) { return setorDe(e) === setor; });
+  document.getElementById("setor-descricao").textContent = doSetor.length + " máquina(s) neste setor" +
+    (ehTI(setor) ? " · " + doSetor.filter(function (e) { return !emUso(e); }).length + " disponível(is)" : "");
   document.getElementById("busca").value = "";
   desenharTabela();
 }
@@ -549,7 +556,8 @@ function celulaAcoes(e) {
   return '<td class="centro"><span class="acoes-linha">' + botao("editar", "Editar", "edit", e) + botao("movimentar", "Movimentar", "swap", e) + botao("historico", "Histórico", "history", e) + botao("excluir", "Excluir", "delete", e, "perigo") + '</span></td>';
 }
 function celulaStatus(e) {
-  return '<td><span class="status ' + (e.colaborador ? "uso" : "disponivel") + '">' + (e.colaborador ? "Em uso" : "Disponível") + '</span></td>';
+  var uso = emUso(e);
+  return '<td><span class="status ' + (uso ? "uso" : "disponivel") + '">' + (uso ? "Em uso" : "Disponível") + '</span></td>';
 }
 function textoLinha(e) {
   return [e.serial_number, e.hostname, e.modelo, e.fabricante, e.colaborador, e.setor, e.tipo_equipamento].join(" ").toLowerCase();

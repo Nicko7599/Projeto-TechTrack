@@ -277,15 +277,26 @@ def listar(busca="", filtro="todos"):
         )
     """
 
+    params = [termo] * 7
+
+    # Só o setor de TI tem máquinas disponíveis; nos demais, a máquina está em uso
     if filtro == "em_uso":
-        sql += " AND colaborador IS NOT NULL AND colaborador != ''"
+        sql += """
+            AND ((colaborador IS NOT NULL AND colaborador != '')
+                 OR LOWER(TRIM(COALESCE(setor, ''))) != LOWER(?))
+        """
+        params.append(SETOR_TI)
     elif filtro == "disponiveis":
-        sql += " AND (colaborador IS NULL OR colaborador = '')"
+        sql += """
+            AND (colaborador IS NULL OR colaborador = '')
+            AND LOWER(TRIM(COALESCE(setor, ''))) = LOWER(?)
+        """
+        params.append(SETOR_TI)
 
     sql += " ORDER BY id DESC"
 
     with _conn() as c:
-        rows = c.execute(sql, (termo,) * 7).fetchall()
+        rows = c.execute(sql, params).fetchall()
 
     return [_para_dict(r) for r in rows]
 
