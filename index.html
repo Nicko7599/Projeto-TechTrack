@@ -93,6 +93,11 @@ main{max-width:1240px;margin:0 auto;padding:30px 28px 60px}
 .busca:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(114,160,255,.16)}
 .busca input{flex:1;height:100%;border:0;outline:0;background:none;color:var(--texto);padding:0 14px;font:inherit;font-size:13.5px}
 .busca input::placeholder{color:#5d719f}
+.filtro-linha{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.filtro-linha .busca{flex:1;min-width:240px}
+.filtro-status{height:44px;margin-top:16px;min-width:180px;border-radius:12px;border:1px solid var(--linha);background:rgba(8,16,38,.65);color:var(--texto);font:inherit;font-size:13px;padding:0 12px;cursor:pointer;outline:0}
+.filtro-status:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(114,160,255,.16)}
+.filtro-status option{background:#101d3b;color:#e8eeff}
 .tabela{margin-top:14px;border:1px solid var(--linha);border-radius:13px;background:rgba(16,29,59,.78);box-shadow:var(--sombra);overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{padding:0 14px;text-align:left;white-space:nowrap}
@@ -259,7 +264,10 @@ tbody tr.sem-dados:hover{background:none}
     <div id="setores-grid" class="setores-grid"></div>
     <div id="setor-detalhe" class="setor-detail" hidden>
       <div class="setor-head"><div><h2 id="setor-titulo"></h2><p id="setor-descricao"></p></div><button class="btn contorno" id="voltar-setores">← Todos os setores</button></div>
-      <div class="busca"><input type="text" id="busca" placeholder="Buscar por serial, hostname ou colaborador" autocomplete="off"></div>
+      <div class="filtro-linha">
+        <div class="busca"><input type="text" id="busca" placeholder="Buscar por serial, hostname ou colaborador" autocomplete="off"></div>
+        <select class="filtro-status" id="filtro-status-setor" aria-label="Filtrar por status"><option value="todos">Todos os status</option><option value="disponiveis">Somente disponíveis</option><option value="uso">Somente em uso</option></select>
+      </div>
       <div class="tabela"><table><thead><tr><th>Serial Number</th><th>HostName</th><th>Tipo</th><th>Modelo</th><th>Colaborador</th><th>Status</th><th class="centro">Ações</th></tr></thead><tbody id="corpo"></tbody></table></div>
     </div>
   </section>
@@ -273,7 +281,10 @@ tbody tr.sem-dados:hover{background:none}
         <button type="button" class="btn cheio" id="cadastrar-maquina">＋ Cadastrar máquina</button>
       </div>
     </div>
-    <div class="busca"><input type="text" id="busca-todos" placeholder="Buscar por serial, hostname, modelo ou setor" autocomplete="off"></div>
+    <div class="filtro-linha">
+      <div class="busca"><input type="text" id="busca-todos" placeholder="Buscar por serial, hostname, modelo ou setor" autocomplete="off"></div>
+      <select class="filtro-status" id="filtro-status-todos" aria-label="Filtrar por status"><option value="todos">Todos os status</option><option value="disponiveis">Somente disponíveis</option><option value="uso">Somente em uso</option></select>
+    </div>
     <div class="tabela"><table><thead><tr><th>Serial Number</th><th>HostName</th><th>Tipo</th><th>Modelo</th><th>Fabricante</th><th>Colaborador</th><th>Setor</th><th>Status</th><th class="centro">Ações</th></tr></thead><tbody id="corpo-todos"></tbody></table></div>
   </section>
 
@@ -377,6 +388,11 @@ function ehTI(setor) {
   return String(setor || "").trim().toLowerCase() === String(config.setor_ti || "TI").trim().toLowerCase();
 }
 function emUso(e) { return !!e.colaborador || !ehTI(e.setor); }
+function passaStatus(e, filtro) {
+  if (filtro === "disponiveis") return !emUso(e);
+  if (filtro === "uso") return emUso(e);
+  return true;
+}
 
 function definirOpcoes(o) {
   o = o || {};
@@ -540,6 +556,10 @@ function mostrarSetor(setor) {
   document.getElementById("setor-descricao").textContent = doSetor.length + " máquina(s) neste setor" +
     (ehTI(setor) ? " · " + doSetor.filter(function (e) { return !emUso(e); }).length + " disponível(is)" : "");
   document.getElementById("busca").value = "";
+  // O filtro de status só faz sentido no TI, que é o único setor com máquinas disponíveis
+  var filtroSetor = document.getElementById("filtro-status-setor");
+  filtroSetor.value = "todos";
+  filtroSetor.hidden = !ehTI(setor);
   desenharTabela();
 }
 function voltarSetores() {
@@ -565,7 +585,8 @@ function textoLinha(e) {
 
 function desenharTabela() {
   var termo = (document.getElementById("busca").value || "").toLowerCase();
-  var lista = equipamentos.filter(function (e) { return setorDe(e) === setorSelecionado && textoLinha(e).indexOf(termo) >= 0; });
+  var filtro = document.getElementById("filtro-status-setor").value;
+  var lista = equipamentos.filter(function (e) { return setorDe(e) === setorSelecionado && passaStatus(e, filtro) && textoLinha(e).indexOf(termo) >= 0; });
   if (!lista.length) {
     corpo.innerHTML = '<tr class="sem-dados"><td colspan="7"><div class="vazio">' + icone("warning") + '<span>Nenhuma máquina encontrada neste setor.</span></div></td></tr>';
     return;
@@ -577,7 +598,8 @@ function desenharTabela() {
 
 function desenharTodos() {
   var termo = (document.getElementById("busca-todos").value || "").toLowerCase();
-  var lista = equipamentos.filter(function (e) { return textoLinha(e).indexOf(termo) >= 0; });
+  var filtro = document.getElementById("filtro-status-todos").value;
+  var lista = equipamentos.filter(function (e) { return passaStatus(e, filtro) && textoLinha(e).indexOf(termo) >= 0; });
   document.getElementById("corpo-todos").innerHTML = lista.length ? lista.map(function (e) {
     return '<tr data-id="' + e.id + '"><td>' + esc(e.serial_number) + '</td><td>' + esc(e.hostname) + '</td><td>' + esc(e.tipo_equipamento || "CPU") + '</td><td>' + esc(e.modelo) + '</td><td>' + esc(e.fabricante) + '</td><td>' + esc(e.colaborador || "—") + '</td><td>' + esc(e.setor || "—") + '</td>' + celulaStatus(e) + celulaAcoes(e) + '</tr>';
   }).join("") : '<tr class="sem-dados"><td colspan="9"><div class="vazio">' + icone("warning") + '<span>Nenhum equipamento encontrado.</span></div></td></tr>';
@@ -604,6 +626,8 @@ document.getElementById("setores-grid").addEventListener("click", function (ev) 
 document.getElementById("voltar-setores").addEventListener("click", voltarSetores);
 document.getElementById("busca").addEventListener("input", desenharTabela);
 document.getElementById("busca-todos").addEventListener("input", desenharTodos);
+document.getElementById("filtro-status-todos").addEventListener("change", desenharTodos);
+document.getElementById("filtro-status-setor").addEventListener("change", desenharTabela);
 document.getElementById("cadastrar-maquina").addEventListener("click", function () { dialogoEquipamento(); });
 document.getElementById("atualizar-opcoes").addEventListener("click", dialogoOpcoes);
 document.getElementById("importar-planilha").addEventListener("click", dialogoImportar);

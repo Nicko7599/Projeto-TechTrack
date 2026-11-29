@@ -35,7 +35,7 @@ PORTA = int(os.environ.get("PORT", 8080))
 # Chave = usuário (em minúsculas); valor = SHA-256 da senha.
 # Para criar/alterar um acesso, gere o hash com:
 #   python -c "import hashlib; print(hashlib.sha256('NOVA_SENHA'.encode()).hexdigest())"
-# Os três hashes abaixo correspondem à senha atual (12345).
+# Os hashes abaixo correspondem à senha atual (12345).
 HASH_12345 = "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5"
 USUARIOS = {
     "larissa.tech": HASH_12345,
